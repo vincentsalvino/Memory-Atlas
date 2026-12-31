@@ -13,3 +13,5 @@ export * from "./harness-store.js";
 export * from "./memory-merge.js";
 
 export * from "./native-sync.js";
+
+export * from "./capture-store.js";

@@ -17,7 +17,7 @@ import {
 } from "@brain/contracts";
 import { insertMutationEventRow } from "./event-store.js";
 
-interface MemoryRow {
+export interface MemoryRow {
   id: string;
   type: string;
   content: string;
@@ -78,6 +78,67 @@ function scopeWhere(scope: ScopeRef): { clause: string; params: unknown[] } {
   };
 }
 
+export function insertMemoryRow(db: Database.Database, record: MemoryRecord): void {
+  db.prepare(
+    `INSERT INTO memories (
+      id, type, content, domain, scope_kind, scope_id,
+      source_origin, source_agent_id, source_session_id, source_task_id, source_ref,
+      confidence, status, tags, supersedes, created_at, updated_at
+    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    record.id,
+    record.type,
+    record.content,
+    record.domain,
+    record.scope.kind,
+    record.scope.id,
+    record.source.origin,
+    record.source.agentId ?? null,
+    record.source.sessionId ?? null,
+    record.source.taskId ?? null,
+    record.source.sourceRef ?? null,
+    record.confidence,
+    record.status,
+    JSON.stringify(record.tags),
+    record.supersedes,
+    record.createdAt,
+    record.updatedAt,
+  );
+}
+
+/** Embeds `content` and writes it to memory_vectors. Never throws past this method
+ *  as a hard requirement of create()/update() -- if the embedding provider is
+ *  unavailable, the memory write itself must still succeed (semantic search on
+ *  this record will just find nothing until re-indexed; that is a retrieval-time
+ *  degradation, not a write-time failure -- see the retrieval degradation test). */
+export async function indexMemoryVector(
+  db: Database.Database,
+  embeddings: EmbeddingProvider,
+  memoryId: string,
+  content: string,
+): Promise<void> {
+  try {
+    const vector = await embeddings.embed(content);
+    const json = JSON.stringify(vector);
+    const exists = db.prepare(`SELECT 1 FROM memory_vectors WHERE memory_id = ?`).get(memoryId);
+    if (exists) {
+      db.prepare(`UPDATE memory_vectors SET embedding = ? WHERE memory_id = ?`).run(json, memoryId);
+    } else {
+      db
+        .prepare(`INSERT INTO memory_vectors (memory_id, embedding) VALUES (?, ?)`)
+        .run(memoryId, json);
+    }
+  } catch (error) {
+    // The memory write itself must still succeed even if embedding fails -- this
+    // is retrieval-time degradation (semantic search on this record will find
+    // nothing until re-indexed), not a discarded write. It is surfaced (not a bare
+    // swallow) specifically because AUDIT_AEOS_BRAIN.md 13 found the opposite
+    // pattern -- a silently swallowed failure with zero observability -- to be a
+    // real, undetected production bug for months.
+    console.error(`memory ${memoryId}: embedding index failed, will be lexical-only until re-indexed:`, error);
+  }
+}
+
 export class SqliteMemoryRepository implements MemoryRepository {
   constructor(
     private readonly db: Database.Database,
@@ -104,32 +165,8 @@ export class SqliteMemoryRepository implements MemoryRepository {
     run();
   }
 
-  /** Embeds `content` and writes it to memory_vectors. Never throws past this method
-   *  as a hard requirement of create()/update() -- if the embedding provider is
-   *  unavailable, the memory write itself must still succeed (semantic search on
-   *  this record will just find nothing until re-indexed; that is a retrieval-time
-   *  degradation, not a write-time failure -- see the retrieval degradation test). */
-  private async indexVector(memoryId: string, content: string): Promise<void> {
-    try {
-      const vector = await this.embeddings.embed(content);
-      const json = JSON.stringify(vector);
-      const exists = this.db.prepare(`SELECT 1 FROM memory_vectors WHERE memory_id = ?`).get(memoryId);
-      if (exists) {
-        this.db.prepare(`UPDATE memory_vectors SET embedding = ? WHERE memory_id = ?`).run(json, memoryId);
-      } else {
-        this.db
-          .prepare(`INSERT INTO memory_vectors (memory_id, embedding) VALUES (?, ?)`)
-          .run(memoryId, json);
-      }
-    } catch (error) {
-      // The memory write itself must still succeed even if embedding fails -- this
-      // is retrieval-time degradation (semantic search on this record will find
-      // nothing until re-indexed), not a discarded write. It is surfaced (not a bare
-      // swallow) specifically because AUDIT_AEOS_BRAIN.md 13 found the opposite
-      // pattern -- a silently swallowed failure with zero observability -- to be a
-      // real, undetected production bug for months.
-      console.error(`memory ${memoryId}: embedding index failed, will be lexical-only until re-indexed:`, error);
-    }
+  private indexVector(memoryId: string, content: string): Promise<void> {
+    return indexMemoryVector(this.db, this.embeddings, memoryId, content);
   }
 
   async create(rawInput: MemoryCreateInput): Promise<MemoryRecord> {
@@ -158,33 +195,7 @@ export class SqliteMemoryRepository implements MemoryRepository {
 
     this.writeMutationAtomically(
       () => {
-        this.db
-          .prepare(
-            `INSERT INTO memories (
-              id, type, content, domain, scope_kind, scope_id,
-              source_origin, source_agent_id, source_session_id, source_task_id, source_ref,
-              confidence, status, tags, supersedes, created_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-          )
-          .run(
-            record.id,
-            record.type,
-            record.content,
-            record.domain,
-            record.scope.kind,
-            record.scope.id,
-            record.source.origin,
-            record.source.agentId ?? null,
-            record.source.sessionId ?? null,
-            record.source.taskId ?? null,
-            record.source.sourceRef ?? null,
-            record.confidence,
-            record.status,
-            JSON.stringify(record.tags),
-            record.supersedes,
-            record.createdAt,
-            record.updatedAt,
-          );
+        insertMemoryRow(this.db, record);
       },
       { memoryId: record.id, mutationType: "create", actor: record.source, summary: `created ${record.type} memory` },
     );
