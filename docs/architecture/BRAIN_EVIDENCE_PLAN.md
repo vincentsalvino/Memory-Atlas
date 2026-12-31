@@ -83,6 +83,9 @@ The existing `Test For Braindead/notes-api` and `Test For Braindead/Task-api` pr
 
 ## Prospective user-workflow experiment
 
+Run it with `packages/evaluation/validation/paired-tasks.mjs`; see the
+[runner guide](../../packages/evaluation/validation/README.md#paired-tasks-with-a-real-agent).
+
 Collect at least 20 independent matched task pairs from real planned work, across repositories and difficulty levels. Freeze the task, starting repository revision, acceptance tests, and pre-task DB snapshot before assigning arms. Run independent isolated checkouts with and without `brain_context`, randomize arm order, and prevent the second run from reading the first run's changes or notes. Do not perform fabricated work in the user's repositories just to fill this quota.
 
 Record one JSONL row per arm: `taskId`, `arm` (`with-brain`/`without-brain`), `totalTokens`, `toolCalls`, `testsPassed`, `humanEdits`, and `elapsedMs`. Count the whole workflow including Brain calls and response envelopes using the same instrumentation in both arms. Human edits require actual review; missing data must remain missing rather than defaulting to zero. Only complete pairs enter the summary; report incomplete pairs and failures separately.

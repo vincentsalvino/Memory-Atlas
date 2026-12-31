@@ -1,6 +1,6 @@
 # Code drift design
 
-Status: implemented on `3-code-drift-flags`. Not yet evaluated on real tasks.
+Status: implemented 2026-12-31. Not yet evaluated on real tasks.
 
 ## Problem
 

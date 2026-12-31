@@ -1,6 +1,6 @@
 # Memory capture design
 
-Status: approved 2026-12-31, implemented on `feat/memory-capture`. Evaluation pending.
+Status: approved and implemented 2026-12-31. Evaluation pending.
 
 ## Problem
 
