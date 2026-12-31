@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -7,7 +10,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { globalScope, privateProjectScope, projectScope, type CaptureResult, type ContextItem } from "@brain/contracts";
 import { FakeEmbeddingProvider } from "@brain/test-fixtures";
 import { openDatabase, SqliteCaptureStore, SqliteEventStore, SqliteMemoryRepository, SqliteRetrievalStore } from "@brain/storage";
-import { CaptureService, MemoryService } from "@brain/memory";
+import { FileAnchorChecker } from "@brain/codebase";
+import { CaptureService, DriftService, MemoryService } from "@brain/memory";
 import { DEFAULT_NEAR_DUPLICATE_POLICY, isNearDuplicate, RetrievalService } from "@brain/retrieval";
 import { EventService } from "@brain/learning";
 import { Gateway } from "@brain/gateway";
@@ -29,7 +33,8 @@ async function setup(options: { vectors?: boolean } = {}) {
     undefined, undefined, undefined, undefined,
     "codex",
     undefined,
-    new CaptureService(repo, store, { minSimilarity: DEFAULT_NEAR_DUPLICATE_POLICY.candidateFloor, isDuplicate: isNearDuplicate }),
+    new CaptureService(repo, store, { minSimilarity: DEFAULT_NEAR_DUPLICATE_POLICY.candidateFloor, isDuplicate: isNearDuplicate }, new FileAnchorChecker()),
+    new DriftService(store, new FileAnchorChecker()),
   );
   const server = new McpServer({ name: "ai-brain", version: "0.1.0" });
   registerBrainTools(server, gateway);
@@ -42,8 +47,8 @@ async function setup(options: { vectors?: boolean } = {}) {
     const text = (result.content[0] as { text: string }).text;
     return { isError: result.isError === true, text, json: () => JSON.parse(text) };
   };
-  const context = async (contextScope: unknown = scope) =>
-    (await call("brain_context", { task: "route handlers repository database", scope: contextScope, maxTokens: 1000, taskId: "t" })).json() as {
+  const context = async (contextScope: unknown = scope, repoRoot?: string) =>
+    (await call("brain_context", { task: "route handlers repository database", scope: contextScope, maxTokens: 1000, taskId: "t", ...(repoRoot ? { repoRoot } : {}) })).json() as {
       contextId: string;
       items: ContextItem[];
     };
@@ -69,6 +74,9 @@ test("a malformed or missing capture is refused before anything is written", asy
     { scope, proposals: [{ ...valid, reason: undefined }] },
     { scope, proposals: [{ action: "new", content: RULE, reason: "why" }] },
     { scope, proposals: [{ action: "forget", reason: "why" }] },
+    { scope, proposals: [{ ...valid, anchors: [{ path: "a.ts", quote: "a long enough quote" }] }] },
+    { scope, repoRoot: "/repo", proposals: [{ ...valid, anchors: [{ path: "a.ts", quote: "short" }] }] },
+    { scope, proposals: [{ action: "confirm", memoryId: "4ff4cd24-4019-4b89-86fc-2d78ff234c3a", reason: "why" }] },
   ]) {
     assert.equal((await t.outcome(capture)).isError, true, JSON.stringify(capture));
   }
@@ -176,5 +184,53 @@ test("capture still works without vector search", async () => {
   const t = await setup({ vectors: false });
   assert.equal((await t.propose({ action: "new", type: "rule", content: RULE, reason: "r" }))[0]?.status, "saved");
   assert.equal((await t.propose({ action: "new", type: "rule", content: RULE, reason: "r" }))[0]?.status, "already_saved");
+  await t.close();
+});
+
+test("an anchored memory is flagged when its code changes and cleared by confirming current code", async () => {
+  const t = await setup();
+  const repoRoot = mkdtempSync(join(tmpdir(), "brain-drift-"));
+  try {
+    mkdirSync(join(repoRoot, ".git"));
+    const file = join(repoRoot, "routes.ts");
+    writeFileSync(file, "export const list = () => repository.findAll();\n");
+    const send = async (...proposals: unknown[]) => (await t.outcome({ scope, repoRoot, proposals })).json().capture as CaptureResult[];
+    const drift = async () => (await t.context(scope, repoRoot)).items[0]?.drift;
+
+    const [saved] = await send({
+      action: "new", type: "rule", content: RULE, reason: "r",
+      anchors: [{ path: "routes.ts", quote: "repository.findAll()" }, { path: "routes.ts", quote: "never written here" }],
+    });
+    assert.equal(saved?.status, "saved");
+    assert.match(saved?.reason ?? "", /quote not found in: routes\.ts/);
+    assert.equal(await drift(), undefined);
+
+    writeFileSync(file, "// unrelated edit\nexport const list = () =>\n  repository.findAll();\n");
+    assert.equal(await drift(), undefined);
+
+    writeFileSync(file, "export const list = () => db.query(sql);\n");
+    assert.deepEqual(await drift(), [{ path: "routes.ts", status: "changed" }]);
+
+    const confirm = (quote: string) => send({ action: "confirm", memoryId: saved!.memoryId, anchors: [{ path: "routes.ts", quote }], reason: "r" });
+    assert.equal((await confirm("repository.findAll()"))[0]?.status, "rejected");
+    assert.notEqual(await drift(), undefined);
+    assert.equal((await confirm("db.query(sql)"))[0]?.status, "confirmed");
+    assert.equal(await drift(), undefined);
+    assert.equal(t.count("memories"), 1);
+
+    rmSync(file);
+    assert.deepEqual(await drift(), [{ path: "routes.ts", status: "missing" }]);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+    await t.close();
+  }
+});
+
+test("a failing drift check still delivers the memory", async (context) => {
+  const t = await setup();
+  context.mock.method(console, "warn", () => {});
+  await t.repo.create({ type: "rule", content: RULE, scope });
+  t.db.raw.exec("DROP TABLE memory_anchors");
+  assert.equal((await t.context()).items.length, 1);
   await t.close();
 });

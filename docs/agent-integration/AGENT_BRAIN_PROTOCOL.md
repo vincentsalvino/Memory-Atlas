@@ -101,6 +101,16 @@ proposal that nearly duplicates an existing memory, wait for a person to review
 them. The response reports each proposal; do not resubmit `pending` or
 `rejected` ones.
 
+When a memory depends on specific code, add `anchors` to its proposal: up to
+three `{ path, quote }` pairs, plus `capture.repoRoot` with the absolute path of
+your checkout. Quote the exact code that must stay true, and never a secret.
+Quotes not found in the file are not stored.
+
+Pass the same `repoRoot` to `brain_context`. An item delivered with `drift`
+quotes code that has since changed or disappeared, so it may be outdated. Check
+the current code, then propose `update`, `forget`, or `confirm`. `confirm` takes
+`memoryId` and current `anchors`, and is only for memories you verified.
+
 Verify any delivered item marked `unreviewed: true` against current sources
 before using it. Call `brain_update` or `brain_forget` directly only when the
 user explicitly asks for that change. Never decide review items yourself: the

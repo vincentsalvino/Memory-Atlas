@@ -47,6 +47,8 @@ export interface GetContextRequest {
   budget: TokenBudget;
   agentCapabilities?: string[];
   taskId?: string;
+  /** Checkout the caller works in; anchors are checked against it instead of the main checkout. */
+  repoRoot?: string;
 }
 
 export interface RecallRequest {

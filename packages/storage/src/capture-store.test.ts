@@ -24,7 +24,7 @@ async function setup() {
   const outcome = await events.recordOutcome({ taskId: "t1", sessionId: null, contextId: null, outcome: "success", signal: null, notes: null });
   const add = (content: string, tags: string[] = []) => repo.create({ type: "rule", content, scope, domain: "db", tags, confidence: 0.3 });
   const propose = (target: MemoryRecord, content: string | null) =>
-    store.propose({ action: content === null ? "forget" : "update", target, content, reason: "why", taskId: "t1", outcomeId: outcome.id, harnessId: "codex" });
+    store.propose({ action: content === null ? "forget" : "update", target, content, anchors: null, reason: "why", taskId: "t1", outcomeId: outcome.id, harnessId: "codex" });
   return { db, embeddings, repo, events, store, add, propose };
 }
 
@@ -126,6 +126,28 @@ test("duplicate lookups stay in the exact scope and tolerate missing vectors", a
   assert.equal((await store.findExact("Use SQLite", scope))?.id, mine.id);
   assert.deepEqual((await store.findSimilar("Use SQLite", scope, 0.99)).map((hit) => hit.record.id), [mine.id]);
   assert.deepEqual(await new SqliteCaptureStore(db.raw, embeddings, false).findSimilar("Use SQLite", scope, 0), []);
+  db.close();
+});
+
+test("an accepted update takes the proposed anchors, or inherits the current ones", async () => {
+  const { db, events, store, add, propose } = await setup();
+  const anchor = (quote: string) => ({ repository: "/repo", path: "db.ts", quote });
+  const memory = await add("Use SQLite");
+  await store.setAnchors(memory.id, [anchor("first quote")]);
+  assert.equal((await events.getMutationsForMemory(memory.id)).at(-1)?.summary, "code anchors confirmed");
+
+  const [inherited] = await store.decide({ accept: [(await propose(memory, "Use SQLite with WAL")).id], reject: [] });
+  const current = inherited!.memoryId!;
+  assert.deepEqual([...(await store.getAnchors())], [[current, [anchor("first quote")]]]);
+
+  const outcome = db.raw.prepare("SELECT id FROM outcome_events").get() as { id: string };
+  const target = { ...memory, ...(db.raw.prepare("SELECT id, updated_at AS updatedAt FROM memories WHERE id = ?").get(current) as object) };
+  const proposal = await store.propose({
+    action: "update", target, content: "Use Postgres", anchors: [anchor("second quote")], reason: "why", taskId: "t1", outcomeId: outcome.id, harnessId: null,
+  });
+  const [replaced] = await store.decide({ accept: [proposal.id], reject: [] });
+  assert.deepEqual([...(await store.getAnchors([replaced!.memoryId!])).values()], [[anchor("second quote")]]);
+  await assert.rejects(store.setAnchors("missing", [anchor("quote")]), /not found/);
   db.close();
 });
 

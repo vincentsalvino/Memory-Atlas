@@ -15,6 +15,7 @@ export const getContextShape = {
   maxTokens: z.number().int().positive(),
   agentCapabilities: z.array(z.string().min(1)).optional(),
   taskId: z.string().min(1).optional(),
+  repoRoot: z.string().min(1).optional().describe("Absolute path of your checkout, used to flag memories whose code changed."),
 };
 
 export const recallShape = {

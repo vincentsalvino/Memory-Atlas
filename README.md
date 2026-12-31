@@ -97,6 +97,7 @@ precedence.
 | Bounded context | Compile ranked context within a requested token budget, including code and dependency context when the project has indexed code. |
 | Feedback and outcomes | Record which delivered memories helped and how the task ended. |
 | Opt-in native mirroring | Mirror native harness memories (Claude Code, Codex, Antigravity) read-only into dedicated, authoritative entries via `--sync-native` or `/brain-merge`. |
+| Code drift flags | A memory can quote the code it depends on. If that code changes, the memory arrives flagged so the agent checks it first. |
 | Captured learning | Outcomes carry new project knowledge, saved as unreviewed. Changes to existing memories wait for your approval in `/brain-review`. |
 | Read-only visualizer | Inspect memories, context deliveries, and workflow activity in a local web UI (`npm run visualize` or `/brain-visualize`). |
 
@@ -231,6 +232,8 @@ nothing until you accept them:
 brain-mcp --review /absolute/path/brain.db
 brain-mcp --review /absolute/path/brain.db --accept=ID,ID --reject=ID
 ```
+
+The list also shows memories whose quoted code has changed since they were saved.
 
 Accepted updates keep the previous version archived. After upgrading to a release
 with this feature, update every client that shares the database: older versions
