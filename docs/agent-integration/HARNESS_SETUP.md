@@ -129,8 +129,8 @@ only after confirming it is the intended host configuration.
 
 ## Chat slash commands (`/brain-visualize`, `/brain-merge` and `/brain-review`)
 
-Portable skills live in `.agents/skills/brain-visualize/SKILL.md` and
-`.agents/skills/brain-merge/SKILL.md`:
+Portable skills live in `.agents/skills/brain-visualize/SKILL.md`,
+`.agents/skills/brain-merge/SKILL.md` and `.agents/skills/brain-review/SKILL.md`:
 
 - `/brain-visualize` launches (or reuses) the read-only production visualizer via
   `brain-visualize` / `brain-mcp --visualize` (or `scripts/launch-visualizer.mjs`
