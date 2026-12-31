@@ -35,7 +35,7 @@ async function useInstalledClient(check) {
 
 let memoryId;
 await useInstalledClient(async (client, call) => {
-  assert.equal((await client.listTools()).tools.length, 10);
+  assert.equal((await client.listTools()).tools.length, 12);
   assert.match(client.getInstructions() ?? '', /brain_record_outcome/);
   assert.deepEqual(await call('brain_status', {}), { ok: true, vectorSearchAvailable: true });
   const memory = await call('brain_remember', {
