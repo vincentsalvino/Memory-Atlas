@@ -120,7 +120,7 @@ test("concurrency: two independent processes writing to the same DB file concurr
         }) as Promise<CallToolResult>,
         clientB.client.callTool({
           name: "brain_record_outcome",
-          arguments: { taskId: randomUUID(), outcome: "success" },
+          arguments: { taskId: randomUUID(), outcome: "success", capture: { nothingDurable: "test outcome" } },
         }) as Promise<CallToolResult>,
       ];
 

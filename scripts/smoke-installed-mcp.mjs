@@ -48,7 +48,7 @@ await useInstalledClient(async (client, call) => {
   const empty = await call('brain_context', { task: 'Where can I see Jupiter through a backyard telescope?', scope, maxTokens: 200, taskId });
   assert.deepEqual(empty.items, []);
   assert.ok(empty.contextId);
-  await call('brain_record_outcome', { taskId, contextId: empty.contextId, outcome: 'success' });
+  await call('brain_record_outcome', { taskId, contextId: empty.contextId, outcome: 'success', capture: { nothingDurable: 'smoke test' } });
 });
 await useInstalledClient(async (_client, call) => {
   assert.equal((await call('brain_recall', { id: memoryId, scope })).id, memoryId);

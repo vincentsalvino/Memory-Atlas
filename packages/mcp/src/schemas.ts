@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ScopeRefSchema, MemoryCreateInputSchema, MemoryUpdateInputSchema, FeedbackEventSchema, OutcomeEventSchema, MEMORY_TYPES } from "@brain/contracts";
+import { CaptureSchema, ScopeRefSchema, MemoryCreateInputSchema, MemoryUpdateInputSchema, FeedbackEventSchema, OutcomeEventSchema, MEMORY_TYPES } from "@brain/contracts";
 
 // Raw Zod shapes (Record<string, ZodType>, not a wrapped z.object) -- the format
 // McpServer.registerTool's inputSchema expects. Reused directly from
@@ -46,7 +46,11 @@ export const forgetShape = {
 
 export const feedbackShape = FeedbackEventSchema.omit({ id: true, timestamp: true, harnessId: true }).shape;
 
-export const recordOutcomeShape = OutcomeEventSchema.omit({ id: true, timestamp: true, harnessId: true }).shape;
+export const recordOutcomeShape = {
+  ...OutcomeEventSchema.omit({ id: true, timestamp: true, harnessId: true }).shape,
+  // Required here only: instructions alone rarely led agents to save what they learned.
+  capture: CaptureSchema,
+};
 
 export const statusShape = {};
 

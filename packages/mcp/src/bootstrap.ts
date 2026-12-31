@@ -11,8 +11,9 @@ import { LocalEmbeddingProvider } from "@brain/storage";
 import { SqliteCodeSearchStore } from "@brain/storage";
 import { SqliteCodeDependencyStore } from "@brain/storage";
 import { SqliteCodebaseRepository } from "@brain/storage";
-import { MemoryService } from "@brain/memory";
-import { RetrievalService, DEFAULT_NEAR_DUPLICATE_POLICY } from "@brain/retrieval";
+import { SqliteCaptureStore } from "@brain/storage";
+import { CaptureService, MemoryService } from "@brain/memory";
+import { RetrievalService, DEFAULT_NEAR_DUPLICATE_POLICY, isNearDuplicate } from "@brain/retrieval";
 import { CodeRetrievalService } from "@brain/retrieval";
 import { EventService, LearningSignalService } from "@brain/learning";
 import { DEFAULT_LEARNING_CONFIG } from "@brain/contracts";
@@ -219,6 +220,10 @@ export function createBrain(dbPath: string, options: { localFilesOnly?: boolean;
     new LearningSignalService(performanceStore, { ...DEFAULT_LEARNING_CONFIG, enabled: config.learningEnabled }),
     harnessId,
     harnessStore,
+    new CaptureService(memoryRepository, new SqliteCaptureStore(db.raw, embeddings, db.vectorSearchAvailable), {
+      minSimilarity: DEFAULT_NEAR_DUPLICATE_POLICY.candidateFloor,
+      isDuplicate: isNearDuplicate,
+    }),
   );
 
   return { gateway, close: () => { clearInterval(timer); try { harnessStore.removeInstance(instanceId); } finally { db.close(); } } };
