@@ -13,6 +13,7 @@ Start with the [project README](../README.md) for setup and commands, or
 - [Direction and validation plan](architecture/BRAIN_EVIDENCE_PLAN.md): evidence harness, relevance calibration, and ranked next capabilities.
 - [Shared harness memory and usage observability](architecture/ENHANCEMENT_PLAN.md): harness scopes, runtime flags, and usage telemetry plan.
 - [Session continuity plan](architecture/SESSION_CONTINUITY_PLAN.md): inspector resize fix, session leases, subscribed libraries, and cross-harness handoff design.
+- [Memory capture design](architecture/MEMORY_CAPTURE_DESIGN.md): proposed outcome-time capture, unreviewed memories, and review flow.
 - [Token and cost research](architecture/TOKEN_COST_RESEARCH.md): primary-source payload budgeting, prompt caching, and tool-loading evidence.
 
 The architecture documents include proposed and deferred capabilities. Check the
