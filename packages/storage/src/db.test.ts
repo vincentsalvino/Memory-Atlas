@@ -89,6 +89,7 @@ test("migrations: a fresh database applies every migration, in filename order", 
     "0006_context_sources.sql",
     "0007_memory_performance.sql",
     "0008_harness_observability.sql",
+    "0009_memory_capture.sql",
   ]);
   const tables = (
     db.raw.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).all() as { name: string }[]
@@ -154,6 +155,7 @@ test("migrations: a Phase 1-style database (0001 applied, no ledger) upgrades wi
       "0006_context_sources.sql",
       "0007_memory_performance.sql",
     "0008_harness_observability.sql",
+    "0009_memory_capture.sql",
     ]);
 
     assert.equal(

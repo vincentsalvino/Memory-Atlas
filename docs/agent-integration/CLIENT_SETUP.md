@@ -75,7 +75,7 @@ Before the final response, review every delivered memory. When usefulness is
 clear, call brain_feedback once with the original taskId, contextId, and
 memoryId. Mark verified reuse useful. Mark clearly irrelevant, redundant,
 or incorrect items with the matching reason. Leave uncertain items unlabeled.
-Then call brain_record_outcome with the same taskId and contextId and the
+Then call brain_record_outcome with its required capture field, the same taskId and contextId, and the
 actual result. Include a testsPassed signal only after running the relevant
 tests. Save durable new decisions or findings in the narrowest correct scope.
 

@@ -43,9 +43,8 @@ Before declaring the task done:
    uncertain item unlabeled. A successful task alone cannot establish usefulness.
 3. Record `brain_record_outcome` with that `contextId` and the task's
    `taskId`. Required whenever a context was used.
-4. Consider whether anything genuinely new and durable surfaced.
-   `brain_remember` is NOT mandatory -- "nothing new to remember" is a valid,
-   complete result.
+4. State in the outcome's required `capture` field what durable knowledge
+   surfaced, or why none did. "Nothing durable" is a valid, complete result.
 
 ## Bypass
 

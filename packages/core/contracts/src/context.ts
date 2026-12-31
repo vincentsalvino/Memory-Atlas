@@ -47,6 +47,8 @@ export const ContextItemSchema = z
     // memoryId within the SAME compileContext() call's candidate set -- never
     // an authorization signal, never persisted onto MemoryRecord.
     redundantWith: z.string().uuid().optional(),
+    // Present only for agent-captured memories no one has reviewed; verify before use.
+    unreviewed: z.literal(true).optional(),
   })
   .strict();
 export type ContextItem = z.infer<typeof ContextItemSchema>;

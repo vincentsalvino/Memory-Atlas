@@ -1,6 +1,6 @@
 # Memory capture design
 
-Status: approved in discussion on 2026-12-31, awaiting review of this document. Not implemented.
+Status: approved 2026-12-31, implemented on `feat/memory-capture`. Evaluation pending.
 
 ## Problem
 
@@ -40,6 +40,8 @@ takes one of two forms:
 }
 ```
 
+- The object is flat, with cross-field rules checked on the server, because some
+  MCP hosts handle nested union schemas poorly.
 - One to three proposals per outcome. `reason` is always required.
 - Scope must be a project. Global and session scopes are rejected.
 - When `contextId` is supplied, the scope must match that delivery's scope or

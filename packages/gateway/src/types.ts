@@ -1,4 +1,6 @@
 import type {
+  Capture,
+  CaptureResult,
   ScopeRef,
   TokenBudget,
   ContextPack,
@@ -75,7 +77,8 @@ export interface UpdateRequest {
 }
 
 export type FeedbackRequest = Omit<FeedbackEvent, "id" | "timestamp">;
-export type RecordOutcomeRequest = Omit<OutcomeEvent, "id" | "timestamp">;
+export type RecordOutcomeRequest = Omit<OutcomeEvent, "id" | "timestamp"> & { capture?: Capture };
+export type RecordOutcomeResult = OutcomeEvent & { capture?: CaptureResult[] };
 
 export interface StatusResult {
   ok: true;

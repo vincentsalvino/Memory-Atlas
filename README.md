@@ -97,6 +97,7 @@ precedence.
 | Bounded context | Compile ranked context within a requested token budget, including code and dependency context when the project has indexed code. |
 | Feedback and outcomes | Record which delivered memories helped and how the task ended. |
 | Opt-in native mirroring | Mirror native harness memories (Claude Code, Codex, Antigravity) read-only into dedicated, authoritative entries via `--sync-native` or `/brain-merge`. |
+| Captured learning | Outcomes carry new project knowledge, saved as unreviewed. Changes to existing memories wait for your approval in `/brain-review`. |
 | Read-only visualizer | Inspect memories, context deliveries, and workflow activity in a local web UI (`npm run visualize` or `/brain-visualize`). |
 
 The default server uses SQLite and local embeddings. The first semantic operation
@@ -187,7 +188,7 @@ as a local stdio process; hosted clients need a suitable connection to reach it.
 | `brain_update` | Revise or archive an existing memory. |
 | `brain_forget` | Archive a memory through a soft delete. |
 | `brain_feedback` | Report whether a delivered memory was useful. |
-| `brain_record_outcome` | Record a task's result against its context delivery. |
+| `brain_record_outcome` | Record a task's result and any durable knowledge it produced. |
 | `brain_status` | Check server health and capabilities. |
 | `brain_project` | Confirm a project scope and its memory count. |
 | `brain_usage` | Report an observed skill/plugin lifecycle event, labeled as self-reported. |
@@ -219,6 +220,21 @@ npm run visualize
 node scripts/launch-visualizer.mjs --status
 node scripts/launch-visualizer.mjs --stop
 ```
+
+## Review captured memories (`/brain-review`)
+
+Agents report what they learned when they record an outcome. New memories are
+usable immediately but marked `unreviewed`; proposed updates and removals change
+nothing until you accept them:
+
+```sh
+brain-mcp --review /absolute/path/brain.db
+brain-mcp --review /absolute/path/brain.db --accept=ID,ID --reject=ID
+```
+
+Accepted updates keep the previous version archived. After upgrading to a release
+with this feature, update every client that shares the database: older versions
+refuse to open the newer schema.
 
 ## Mirror native harness memories (`/brain-merge`)
 
@@ -255,7 +271,7 @@ packages/
   evaluation/       Datasets, evaluation gates, and pilot harnesses
   mcp/              MCP stdio adapter, CLI, and composition root
   visualizer/       Read-only HTTP API, shared types, and React UI
-.agents/skills/     Portable agent slash-command skills (/brain-visualize, /brain-merge)
+.agents/skills/     Portable agent slash-command skills (/brain-visualize, /brain-merge, /brain-review)
 scripts/            Visualizer launcher, npm release packager, and smoke tests
 docs/
   architecture/     Architecture, plans, and package-boundary references

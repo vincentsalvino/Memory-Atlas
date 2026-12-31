@@ -16,7 +16,7 @@ import {
   type ContextEventSource,
   type CodeSearchResult,
 } from "@brain/contracts";
-import type { MemoryService } from "@brain/memory";
+import type { CaptureService, MemoryService } from "@brain/memory";
 import { DEFAULT_NEAR_DUPLICATE_POLICY, type NearDuplicatePolicy, type RetrievalService, type CodeRetrievalService } from "@brain/retrieval";
 import type { EventService, LearningSignalService } from "@brain/learning";
 import type { DependencyGraphService, DependencyRef, ImpactRef } from "@brain/codebase";
@@ -34,6 +34,7 @@ import type {
   UpdateRequest,
   FeedbackRequest,
   RecordOutcomeRequest,
+  RecordOutcomeResult,
   StatusResult,
   ProjectRequest,
   ProjectInfo,
@@ -103,6 +104,7 @@ export class Gateway {
     private readonly learning?: LearningSignalService,
     private readonly harnessId: string | null = null,
     private readonly observability?: HarnessObservability,
+    private readonly capture?: CaptureService,
   ) {}
 
   private authorize(scope: ScopeRef): void {
@@ -602,9 +604,29 @@ export class Gateway {
   }
 
   /** brain_record_outcome */
-  async recordOutcome(request: RecordOutcomeRequest): Promise<OutcomeEvent> {
-    await this.requireKnownContext(request.contextId);
-    return this.events.recordOutcome(request);
+  async recordOutcome(request: RecordOutcomeRequest): Promise<RecordOutcomeResult> {
+    const { capture, ...outcome } = request;
+    await this.requireKnownContext(outcome.contextId);
+    if (!capture) return this.events.recordOutcome(outcome);
+
+    if (!this.capture) throw invalidRequest("Memory capture is unavailable");
+    if (capture.scope) await this.requireCaptureScope(capture.scope, outcome.contextId);
+    const event = await this.events.recordOutcome(outcome);
+    const results = await this.capture.process(capture, { taskId: event.taskId, outcomeId: event.id, harnessId: this.harnessId });
+    return { ...event, capture: results };
+  }
+
+  private async requireCaptureScope(scope: ScopeRef, contextId: string | null | undefined): Promise<void> {
+    this.authorize(scope);
+    if (!contextId) return;
+    const delivered = (await this.events.getContextEvent(contextId))!.scope;
+    const allowed = [delivered];
+    if (this.harnessId && delivered.kind === "project" && !delivered.id!.startsWith("harness:")) {
+      allowed.push(privateProjectScope(this.harnessId, delivered.id!));
+    }
+    if (!allowed.some((candidate) => candidate.kind === scope.kind && candidate.id === scope.id)) {
+      throw invalidRequest("capture.scope must match the project of the context delivery");
+    }
   }
 
   /** brain_status: the one operation that needs no scope resolution at all. */

@@ -87,6 +87,25 @@ others: `testsPassed` (boolean), `reviewScore` (number, 0-1), `humanEdited`
 (boolean). The schema is `.strict()`; any other key throws a validation
 error instead of being accepted.
 
+`capture` is required. Use exactly one form:
+
+- `{ nothingDurable: "<why>" }` when no lasting knowledge surfaced. This is a
+  normal result; do not invent a memory to fill the field.
+- `{ scope, proposals }` with one to three proposals for that project. `new`
+  needs `type` and `content`, `update` needs `memoryId` and `content`, `forget`
+  needs `memoryId`. All need a `reason`.
+
+The durable-memory criteria above apply. Never include secrets. New memories are
+saved and delivered as `unreviewed`. Updates and forgets, including a `new`
+proposal that nearly duplicates an existing memory, wait for a person to review
+them. The response reports each proposal; do not resubmit `pending` or
+`rejected` ones.
+
+Verify any delivered item marked `unreviewed: true` against current sources
+before using it. Call `brain_update` or `brain_forget` directly only when the
+user explicitly asks for that change. Never decide review items yourself: the
+user does so through `/brain-review` or `brain-mcp --review`.
+
 ## Native memory coexistence
 
 Memory Atlas (`@brain/mcp`) is the shared, cross-agent, durable memory layer —
