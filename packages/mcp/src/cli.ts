@@ -13,6 +13,7 @@ import {
   type Json,
   type McpConfigFormat,
 } from "./setup.js";
+import { formatDecisions, formatReviewList, parseReviewArgs } from "./review.js";
 import { installGlobalSkills } from "./skills.js";
 import { resolveDefaultVisualizerDbPath, runVisualizeCli } from "./visualize.js";
 
@@ -24,6 +25,7 @@ const help = `Usage: brain-mcp [database-path]
        brain-mcp --visualize [--db PATH] [--port 4173] [--no-open] [--status] [--stop] [--foreground]
        brain-mcp --install-skills [--harness=antigravity,claude-code,codex] [--database=PATH]
        brain-mcp --doctor [database-path] [--database=PATH] [--strict]
+       brain-mcp --review [database-path] [--json] [--accept=ID,ID] [--reject=ID,ID]
        brain-mcp --version
 
 Run the Brainded MCP server over stdio. The default database is ~/.brainded/brain.db.
@@ -35,8 +37,9 @@ Run the Brainded MCP server over stdio. The default database is ~/.brainded/brai
 --setup CONFIG_PATH installs an MCP entry (auto-detects .toml/.json unless --format is given).
 --undo-setup CONFIG_PATH removes the unchanged entry installed by setup.
 --visualize launches or inspects the read-only Memory Atlas web UI.
---install-skills writes global /brain-visualize and /brain-merge skills for Antigravity, Claude Code, and Codex.
+--install-skills writes global /brain-visualize, /brain-merge and /brain-review skills for Antigravity, Claude Code, and Codex.
 --doctor audits harness configs, Node runtime/ABI alignment, global skills, and split databases.
+--review lists captured memories awaiting review and applies your decisions.
 --upgrade [database-path] backs up and applies pending database migrations.
 --merge-db SOURCE --into TARGET previews a memory snapshot merge.
 --merge-db SOURCE --into TARGET --apply --digest=HASH applies the reviewed preview.
@@ -140,6 +143,22 @@ async function run(args: string[]): Promise<void> {
     if (strict && !report.ok) {
       process.exitCode = 1;
     }
+    return;
+  }
+
+  if (args[0] === "--review") {
+    const review = parseReviewArgs(args.slice(1));
+    const dataDir = join(homedir(), ".brainded");
+    const dbPath = resolveUserPath(review.dbPath ?? process.env.BRAIN_DB_PATH ?? join(dataDir, "brain.db"));
+    const deciding = review.accept.length + review.reject.length > 0;
+    const { reviewMemories } = await import("./bootstrap.js");
+    const result = await reviewMemories(dbPath, deciding ? { accept: review.accept, reject: review.reject } : null, {
+      cacheDir: process.env.BRAIN_MODEL_CACHE_DIR ? resolveUserPath(process.env.BRAIN_MODEL_CACHE_DIR) : join(dataDir, "models"),
+      localFilesOnly: process.env.BRAIN_LOCAL_FILES_ONLY === "1",
+    });
+    if (review.json) console.log(JSON.stringify(result, null, 2));
+    else console.log(result.list ? formatReviewList(result.list) : formatDecisions(result.decisions));
+    if (result.decisions?.some((d) => d.status !== "accepted" && d.status !== "rejected")) process.exitCode = 1;
     return;
   }
 

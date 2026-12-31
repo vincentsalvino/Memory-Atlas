@@ -86,6 +86,21 @@ export function watchNativeMemorySources(
   );
 }
 
+export async function reviewMemories(
+  path: string,
+  decisions: { accept: string[]; reject: string[] } | null,
+  options: { cacheDir?: string; localFilesOnly?: boolean },
+) {
+  if (!existsSync(path)) throw new Error(`Database not found: ${path}`);
+  const db = openDatabase(path);
+  try {
+    const store = new SqliteCaptureStore(db.raw, new LocalEmbeddingProvider(options), db.vectorSearchAvailable);
+    return decisions ? { decisions: await store.decide(decisions) } : { list: await store.listForReview() };
+  } finally {
+    db.close();
+  }
+}
+
 export function upgradeMemoryDatabase(path: string) {
   const db = openDatabase(path);
   try { return { database: path, migrations: appliedMigrations(db.raw) }; }

@@ -248,7 +248,7 @@ test("formatMcpConfig formats JSON and TOML entries with BRAIN_MODEL_CACHE_DIR",
   assert.deepEqual(parseTomlMcpServers(tomlOut)["ai-brain"], entry);
 });
 
-test("installGlobalSkills writes /brain-visualize and /brain-merge for antigravity, claude-code, and codex", () => {
+test("installGlobalSkills writes /brain-visualize, /brain-merge and /brain-review for antigravity, claude-code, and codex", () => {
   const home = mkdtempSync(join(tmpdir(), "brain-skills-"));
   try {
     const dbPath = join(home, ".brainded", "brain.db");
@@ -259,7 +259,7 @@ test("installGlobalSkills writes /brain-visualize and /brain-merge for antigravi
       cliPath: "C:\\pkg\\dist\\cli.js",
     });
 
-    assert.equal(result.installedFiles.length, 6);
+    assert.equal(result.installedFiles.length, 9);
     const agVis = readFileSync(join(home, ".gemini", "config", "skills", "brain-visualize", "SKILL.md"), "utf8");
     const agMerge = readFileSync(join(home, ".gemini", "config", "skills", "brain-merge", "SKILL.md"), "utf8");
     const codexVis = readFileSync(join(home, ".codex", "skills", "brain-visualize", "SKILL.md"), "utf8");
@@ -274,6 +274,15 @@ test("installGlobalSkills writes /brain-visualize and /brain-merge for antigravi
     for (const content of [agMerge, codexMerge, claudeMerge]) {
       assert.ok(content.includes('"C:\\node\\node.exe" "C:\\pkg\\dist\\cli.js" --sync-native'));
       assert.ok(content.includes(dbPath));
+    }
+    for (const path of [
+      join(home, ".gemini", "config", "skills", "brain-review", "SKILL.md"),
+      join(home, ".codex", "skills", "brain-review", "SKILL.md"),
+      join(home, ".claude", "commands", "brain-review.md"),
+    ]) {
+      const content = readFileSync(path, "utf8");
+      assert.ok(content.includes(`"C:\\node\\node.exe" "C:\\pkg\\dist\\cli.js" --review "${dbPath}" --accept=`));
+      assert.match(content, /^---\n(name: brain-review\n)?description: /);
     }
   } finally {
     rmSync(home, { recursive: true, force: true });

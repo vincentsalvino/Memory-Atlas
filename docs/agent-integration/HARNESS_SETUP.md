@@ -127,7 +127,7 @@ Keep additive migration columns/tables on application rollback. Do not drop
 columns from the live database. Remove a generated setup entry with `--undo-setup`
 only after confirming it is the intended host configuration.
 
-## Chat slash commands (`/brain-visualize` and `/brain-merge`)
+## Chat slash commands (`/brain-visualize`, `/brain-merge` and `/brain-review`)
 
 Portable skills live in `.agents/skills/brain-visualize/SKILL.md` and
 `.agents/skills/brain-merge/SKILL.md`:
@@ -136,6 +136,8 @@ Portable skills live in `.agents/skills/brain-visualize/SKILL.md` and
   `brain-visualize` / `brain-mcp --visualize` (or `scripts/launch-visualizer.mjs`
   in a checkout) and opens `http://localhost:4173` (supports `--db`, `--port`,
   `--no-open`, `--status`, and `--stop`).
+- `/brain-review` runs `brain-mcp --review` to list captured memories and pending
+  changes, then applies only the decisions you make.
 - `/brain-merge` runs `brain-mcp --sync-native` to mirror native harness memories
   (Claude Code, Codex, Antigravity) read-only into dedicated, non-conflicting
   `native-mirror:*` entries in the shared database (supports `--dry-run`,

@@ -34,7 +34,7 @@ brain-mcp --visualize --status
 brain-mcp --install-skills --database=/absolute/path/brain.db
 ```
 
-`--install-skills` writes global `/brain-visualize` and `/brain-merge` commands into
+`--install-skills` writes global `/brain-visualize`, `/brain-merge` and `/brain-review` commands into
 Antigravity (`~/.gemini/config/skills/`), Claude Code (`~/.claude/commands/`), and
 Codex (`~/.codex/skills/`) with absolute paths to the installed runtime and database.
 
