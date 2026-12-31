@@ -121,7 +121,8 @@ const armSchema = z.object({
   totalTokens: z.number().int().nonnegative(),
   toolCalls: z.number().int().nonnegative(),
   testsPassed: z.boolean(),
-  humanEdits: z.number().int().nonnegative(),
+  // Null means nobody reviewed the result; it must never count as zero edits.
+  humanEdits: z.number().int().nonnegative().nullable(),
   elapsedMs: z.number().nonnegative(),
 }).strict();
 export function summarizeAB(raw) {
@@ -135,7 +136,7 @@ export function summarizeAB(raw) {
   const pairs = [...tasks.values()].filter(p => p['with-brain'] && p['without-brain']);
   const bases = new Set(pairs.flatMap(pair => Object.values(pair).map(row => row.tokenBasis ?? 'unspecified')));
   if (bases.size > 1) throw new Error('paired results must use one token basis');
-  const total = (arm, key) => pairs.reduce((n, p) => n + p[arm][key], 0);
+  const total = (arm, key) => pairs.some(p => p[arm][key] === null) ? null : pairs.reduce((n, p) => n + p[arm][key], 0);
   const baseline = total('without-brain', 'totalTokens');
   const baselineMs = total('without-brain', 'elapsedMs');
   return { completePairs: pairs.length, incompleteTasks: tasks.size - pairs.length,
@@ -149,4 +150,12 @@ export function summarizeAB(raw) {
     withBrainHumanEdits: total('with-brain', 'humanEdits'), withoutBrainHumanEdits: total('without-brain', 'humanEdits'),
     withBrainElapsedMs: total('with-brain', 'elapsedMs'), withoutBrainElapsedMs: total('without-brain', 'elapsedMs'),
     causalConclusion: null, reason: 'Paired observations require independent task execution, frozen inputs, randomized arm order, and human review; counts alone are not causal evidence.' };
+}
+
+export const MIN_PAIRS = 20;
+/** Stop rule agreed on 2026-12-31, before any pair was run: solve more tasks, or as many with fewer tokens. */
+export function decide(summary) {
+  if (summary.completePairs < MIN_PAIRS) return 'not-enough-pairs';
+  const gained = summary.withBrainPassing - summary.withoutBrainPassing;
+  return gained > 0 || (gained === 0 && summary.withBrainTokens < summary.withoutBrainTokens) ? 'continue' : 'freeze';
 }
