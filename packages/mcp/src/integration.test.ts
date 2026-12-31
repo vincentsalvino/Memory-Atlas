@@ -16,6 +16,7 @@ import {
   SqliteHarnessStore,
   SqliteCaptureStore,
 } from "@brain/storage";
+import { FileAnchorChecker } from "@brain/codebase";
 import { CaptureService, MemoryService } from "@brain/memory";
 import { DEFAULT_NEAR_DUPLICATE_POLICY, isNearDuplicate, RetrievalService } from "@brain/retrieval";
 import { EventService, LearningSignalService } from "@brain/learning";
@@ -65,7 +66,7 @@ function setup(learningConfig?: LearningConfig, harnessId: string | null = null)
     new CaptureService(memoryRepository, new SqliteCaptureStore(db.raw, embeddings, db.vectorSearchAvailable), {
       minSimilarity: DEFAULT_NEAR_DUPLICATE_POLICY.candidateFloor,
       isDuplicate: isNearDuplicate,
-    }),
+    }, new FileAnchorChecker()),
   );
   return { db, eventStore, performanceStore, gateway, harnessStore };
 }

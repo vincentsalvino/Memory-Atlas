@@ -16,7 +16,7 @@ import {
   type ContextEventSource,
   type CodeSearchResult,
 } from "@brain/contracts";
-import type { CaptureService, MemoryService } from "@brain/memory";
+import type { CaptureService, DriftService, MemoryService } from "@brain/memory";
 import { DEFAULT_NEAR_DUPLICATE_POLICY, type NearDuplicatePolicy, type RetrievalService, type CodeRetrievalService } from "@brain/retrieval";
 import type { EventService, LearningSignalService } from "@brain/learning";
 import type { DependencyGraphService, DependencyRef, ImpactRef } from "@brain/codebase";
@@ -105,6 +105,7 @@ export class Gateway {
     private readonly harnessId: string | null = null,
     private readonly observability?: HarnessObservability,
     private readonly capture?: CaptureService,
+    private readonly drift?: DriftService,
   ) {}
 
   private authorize(scope: ScopeRef): void {
@@ -284,10 +285,23 @@ export class Gateway {
     // fields (see docs/archive/superpowers/plans/2026-08-20-phase-2c-efficiency-redundancy.md).
     return {
       ...contextPack,
+      items: await this.flagDrift(contextPack.items, request.repoRoot),
       contextId,
       ...(deliveredCodeItems !== undefined ? { codeItems: deliveredCodeItems } : {}),
       ...(deliveredDependencyItems !== undefined ? { dependencyItems: deliveredDependencyItems } : {}),
     };
+  }
+
+  /** Marks delivered memories whose quoted code changed. A failed check delivers them unmarked. */
+  private async flagDrift(items: ContextItem[], repoRoot: string | undefined): Promise<ContextItem[]> {
+    if (!this.drift || items.length === 0) return items;
+    try {
+      const drifted = await this.drift.find(items.map((item) => item.memoryId), repoRoot);
+      return items.map((item) => (drifted.has(item.memoryId) ? { ...item, drift: drifted.get(item.memoryId)! } : item));
+    } catch (error) {
+      console.warn("brain_context: drift check failed, continuing without it:", error);
+      return items;
+    }
   }
 
   /** Bounded, scope-native code retrieval + scoring. Never throws -- a failure degrades to no code items. */

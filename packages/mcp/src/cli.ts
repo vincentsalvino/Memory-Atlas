@@ -157,7 +157,7 @@ async function run(args: string[]): Promise<void> {
       localFilesOnly: process.env.BRAIN_LOCAL_FILES_ONLY === "1",
     });
     if (review.json) console.log(JSON.stringify(result, null, 2));
-    else console.log(result.list ? formatReviewList(result.list) : formatDecisions(result.decisions));
+    else console.log(result.list ? formatReviewList(result.list, result.drifted) : formatDecisions(result.decisions));
     if (result.decisions?.some((d) => d.status !== "accepted" && d.status !== "rejected")) process.exitCode = 1;
     return;
   }

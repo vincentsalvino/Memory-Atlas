@@ -7,6 +7,7 @@ import {
   type CaptureResult,
   type CaptureStore,
   type EmbeddingProvider,
+  type MemoryAnchor,
   type MemoryMutationEvent,
   type MemoryProposal,
   type MemoryProposalInput,
@@ -25,6 +26,7 @@ interface ProposalRow {
   memory_id: string;
   memory_updated_at: string;
   content: string | null;
+  anchors: string | null;
   reason: string;
   scope_kind: string;
   scope_id: string | null;
@@ -90,8 +92,8 @@ export class SqliteCaptureStore implements CaptureStore {
         this.db
           .prepare(
             `INSERT INTO memory_proposals
-               (id, created_at, action, memory_id, memory_updated_at, content, reason, scope_kind, scope_id, task_id, outcome_id, harness_id)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+               (id, created_at, action, memory_id, memory_updated_at, content, anchors, reason, scope_kind, scope_id, task_id, outcome_id, harness_id)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
              ON CONFLICT(action, memory_id, ifnull(content, '')) WHERE status = 'pending' DO NOTHING`,
           )
           .run(
@@ -101,6 +103,7 @@ export class SqliteCaptureStore implements CaptureStore {
             input.target.id,
             input.target.updatedAt,
             input.content,
+            input.anchors && JSON.stringify(input.anchors),
             input.reason,
             input.target.scope.kind,
             input.target.scope.id,
@@ -114,6 +117,30 @@ export class SqliteCaptureStore implements CaptureStore {
         return proposalFromRow(row);
       })
       .immediate();
+  }
+
+  async setAnchors(memoryId: string, anchors: MemoryAnchor[]): Promise<void> {
+    this.db
+      .transaction(() => {
+        const row = this.db.prepare(`SELECT * FROM memories WHERE id = ?`).get(memoryId) as MemoryRow | undefined;
+        if (!row) throw new Error("memory not found");
+        this.replaceAnchors(memoryId, anchors);
+        this.audit(rowToRecord(row), "update", "code anchors confirmed");
+      })
+      .immediate();
+  }
+
+  async getAnchors(memoryIds?: string[]): Promise<Map<string, MemoryAnchor[]>> {
+    const rows = this.db
+      .prepare(
+        `SELECT a.memory_id, a.repository, a.path, a.quote FROM memory_anchors a JOIN memories m ON m.id = a.memory_id
+         WHERE ${memoryIds ? "a.memory_id IN (SELECT value FROM json_each(?))" : "m.status = 'active'"}
+         ORDER BY m.created_at, a.memory_id, a.path, a.quote`,
+      )
+      .all(...(memoryIds ? [JSON.stringify(memoryIds)] : [])) as (MemoryAnchor & { memory_id: string })[];
+    const anchors = new Map<string, MemoryAnchor[]>();
+    for (const { memory_id, ...anchor } of rows) anchors.set(memory_id, [...(anchors.get(memory_id) ?? []), anchor]);
+    return anchors;
   }
 
   async recordCapture(outcomeId: string, submitted: Capture, results: CaptureResult[]): Promise<void> {
@@ -208,8 +235,24 @@ export class SqliteCaptureStore implements CaptureStore {
       updatedAt: now,
     };
     insertMemoryRow(this.db, replacement);
+    if (proposal.anchors) this.replaceAnchors(replacement.id, JSON.parse(proposal.anchors) as MemoryAnchor[]);
+    else {
+      this.db
+        .prepare(
+          `INSERT INTO memory_anchors (memory_id, repository, path, quote, created_at)
+           SELECT ?, repository, path, quote, created_at FROM memory_anchors WHERE memory_id = ?`,
+        )
+        .run(replacement.id, current.id);
+    }
     this.audit(replacement, "create", `supersedes ${current.id}, accepted in review`);
     return replacement;
+  }
+
+  private replaceAnchors(memoryId: string, anchors: MemoryAnchor[]): void {
+    this.db.prepare(`DELETE FROM memory_anchors WHERE memory_id = ?`).run(memoryId);
+    const insert = this.db.prepare(`INSERT OR IGNORE INTO memory_anchors (memory_id, repository, path, quote, created_at) VALUES (?,?,?,?,?)`);
+    const now = new Date().toISOString();
+    for (const anchor of anchors) insert.run(memoryId, anchor.repository, anchor.path, anchor.quote, now);
   }
 
   private archive(record: MemoryRecord, summary: string): void {

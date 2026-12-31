@@ -9,3 +9,4 @@ export * from "./dependency-extract.js";
 export * from "./dependency-resolve.js";
 export * from "./dependency-synchronizer.js";
 export * from "./dependency-graph.js";
+export * from "./anchors.js";

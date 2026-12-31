@@ -1,4 +1,11 @@
-import type { MemoryRecord, ReviewDecision, ReviewList } from "@brain/contracts";
+import type { DriftedFile, MemoryRecord, ReviewDecision, ReviewList } from "@brain/contracts";
+
+export interface DriftedMemory {
+  id: string;
+  project: string | null;
+  content: string;
+  files: DriftedFile[];
+}
 
 export interface ReviewArgs {
   dbPath?: string;
@@ -27,8 +34,9 @@ export function parseReviewArgs(args: string[]): ReviewArgs {
 const indent = (text: string) => text.replace(/^/gm, "    ");
 const scopeName = (scope: MemoryRecord["scope"]) => scope.id ?? "global";
 
-export function formatReviewList(list: ReviewList): string {
-  if (list.proposals.length === 0 && list.unreviewed.length === 0) return "Nothing to review.";
+export function formatReviewList(list: ReviewList, drifted: DriftedMemory[] = []): string {
+  const undecided = list.proposals.length + list.unreviewed.length;
+  if (undecided + drifted.length === 0) return "Nothing to review.";
   const lines: string[] = [];
   if (list.proposals.length > 0) {
     lines.push(`Pending changes (${list.proposals.length})`);
@@ -46,7 +54,14 @@ export function formatReviewList(list: ReviewList): string {
     }
     lines.push("");
   }
-  lines.push("Decide with --accept=ID,ID and --reject=ID,ID.");
+  if (drifted.length > 0) {
+    lines.push(`Possibly outdated: quoted code changed (${drifted.length})`);
+    for (const m of drifted) {
+      lines.push("", `CHECK ${m.id} [${m.project ?? "global"}] ${m.files.map((f) => `${f.path} ${f.status}`).join(", ")}`, indent(m.content));
+    }
+    lines.push("", "Ask an agent in that project to check these and propose an update, forget or confirm.");
+  }
+  if (undecided > 0) lines.push("Decide with --accept=ID,ID and --reject=ID,ID.");
   return lines.join("\n");
 }
 
