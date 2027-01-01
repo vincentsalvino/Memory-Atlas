@@ -20,10 +20,12 @@ import {
 } from "./schemas.js";
 
 const workflowInstructions = [
-  "For substantive project work, call brain_context before implementation with a stable taskId, the exact project scope, and a bounded maxTokens. Skip preflight for trivial work.",
+  "For substantive project work, call brain_context before implementation with a stable taskId, the exact project scope, a bounded maxTokens, and repoRoot set to your checkout. Skip preflight for trivial work.",
   "Keep the returned contextId and use delivered memories as leads. Verify them against current sources and user instructions.",
   "Before the final response, review the memories actually delivered. For each clear judgment, call brain_feedback once with taskId, contextId, and memoryId. Mark verified reuse useful, and give a reason for clear negative feedback. Leave uncertain items unlabeled.",
-  "Call brain_record_outcome with the same taskId and contextId, the actual outcome, and only verified signals. Save new memories only when they capture durable knowledge in the narrowest correct scope.",
+  "Call brain_record_outcome with the same taskId and contextId, the actual outcome, and only verified signals. Its capture field is required: propose up to 3 durable project memories to add, update, forget or confirm, or explain why nothing is durable. Never include secrets, task status, or facts readable from current code.",
+  "Delivered memories marked unreviewed were captured by an agent and not checked by a person. Verify them before use. Call brain_update or brain_forget only when the user explicitly asks for that change; otherwise propose it through capture.",
+  "When a proposed memory depends on specific code, add anchors: short exact quotes from those files. A delivered memory with a drift field quotes code that has since changed: check it, then propose update, forget, or confirm with current quotes.",
   "If Brain is unavailable, continue the task and report the bypass once. If a context response has no contextId, report the attribution gap and do not invent one.",
 ].join("\n");
 
@@ -81,6 +83,7 @@ export function registerBrainTools(server: McpServer, gateway: Gateway): void {
             budget: { maxTokens: args.maxTokens },
             agentCapabilities: args.agentCapabilities,
             taskId: args.taskId,
+            repoRoot: args.repoRoot,
           }),
         );
         succeeded = true;
@@ -211,7 +214,9 @@ export function registerBrainTools(server: McpServer, gateway: Gateway): void {
     "brain_record_outcome",
     {
       description:
-        "Report the outcome of a task. Pass the contextId returned by brain_context to attribute the outcome to that exact delivery.",
+        "Report the outcome of a task. Pass the contextId returned by brain_context to attribute the outcome to that exact delivery. " +
+        "capture is required: either proposals (1-3 decisions, constraints or lessons a future task needs) with their project scope, or nothingDurable with a reason. " +
+        "New memories are saved as unreviewed; updates and forgets wait for human review; confirm re-anchors a memory you checked against current code. Exclude secrets, task status, and facts readable from current code.",
       inputSchema: recordOutcomeShape,
     },
     async (args): Promise<CallToolResult> => {

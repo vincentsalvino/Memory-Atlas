@@ -82,12 +82,18 @@ const commonTerms = new Set(
   "a an and are as at be been but by can could did do does for from had has have how i if in into is it its me my of on or our should so than that the their them then there these they this those to up us use using was we were what when where which who why will with would you your".split(" "),
 );
 
-export const DEFAULT_MEMORY_RELEVANCE = { minSemanticSimilarity: 0.3 } as const;
+export interface MemoryRelevance {
+  minSemanticSimilarity: number;
+  /** Minimum summed ln(corpus size / memories containing the term) over matched terms. */
+  minLexicalEvidence: number;
+}
 
-function significantFtsQuery(text: string): string | null {
+// 3 means a single matched word must appear in under ~5% of active memories.
+export const DEFAULT_MEMORY_RELEVANCE: MemoryRelevance = { minSemanticSimilarity: 0.3, minLexicalEvidence: 3 };
+
+function significantTerms(text: string): string[] {
   const terms = text.match(/[\p{L}\p{N}]+/gu) ?? [];
-  const significant = new Set(terms.map(term => term.toLowerCase()).filter(term => !commonTerms.has(term)));
-  return significant.size > 0 ? buildFtsQuery([...significant].join(" ")) : null;
+  return [...new Set(terms.map(term => term.toLowerCase()).filter(term => !commonTerms.has(term)))];
 }
 
 /**
@@ -102,7 +108,7 @@ export class SqliteRetrievalStore implements RetrievalStore {
     private readonly db: Database.Database,
     private readonly embeddings: EmbeddingProvider,
     private readonly vectorSearchAvailable: boolean = true,
-    private readonly relevance?: { minSemanticSimilarity: number },
+    private readonly relevance?: MemoryRelevance,
   ) {}
 
   private whereClauses(query: RetrievalQuery): { clause: string; params: unknown[] } {
@@ -129,21 +135,42 @@ export class SqliteRetrievalStore implements RetrievalStore {
     return query.filters.tags.every((tag) => record.tags.includes(tag));
   }
 
+  /** Rowids whose matched terms are rare enough to be evidence; null when the corpus is too small to judge rarity. */
+  private rowsWithLexicalEvidence(terms: string[], minEvidence: number): Set<number> | null {
+    const { n } = this.db.prepare("SELECT count(*) AS n FROM memories WHERE status = 'active'").get() as { n: number };
+    if (Math.log(n) < minEvidence) return null;
+    const matching = this.db
+      .prepare(
+        `SELECT m.rowid FROM memories_fts JOIN memories m ON m.rowid = memories_fts.rowid
+         WHERE memories_fts MATCH ? AND m.status = 'active'`,
+      )
+      .pluck();
+    const evidence = new Map<number, number>();
+    for (const term of terms) {
+      const rowids = matching.all(buildFtsQuery(term)) as number[];
+      const rarity = Math.log(n / rowids.length);
+      for (const rowid of rowids) evidence.set(rowid, (evidence.get(rowid) ?? 0) + rarity);
+    }
+    return new Set([...evidence].filter(([, total]) => total >= minEvidence).map(([rowid]) => rowid));
+  }
+
   async lexicalSearch(rawQuery: RetrievalQuery): Promise<Candidate[]> {
     const query = RetrievalQuerySchema.parse(rawQuery);
-    const ftsQuery = this.relevance ? significantFtsQuery(query.text) : buildFtsQuery(query.text);
-    if (ftsQuery === null) return [];
+    const terms = this.relevance ? significantTerms(query.text) : null;
+    if (terms?.length === 0) return [];
+    const ftsQuery = buildFtsQuery(terms ? terms.join(" ") : query.text);
+    const eligible = terms && this.relevance ? this.rowsWithLexicalEvidence(terms, this.relevance.minLexicalEvidence) : null;
     const where = this.whereClauses(query);
     const rows = this.db
       .prepare(
-        `SELECT m.*, memories_fts.rank AS fts_rank
+        `SELECT m.*, m.rowid AS row_id, memories_fts.rank AS fts_rank
          FROM memories_fts
          JOIN memories m ON m.rowid = memories_fts.rowid
          WHERE memories_fts MATCH ? AND ${where.clause}
          ORDER BY memories_fts.rank
          LIMIT ?`,
       )
-      .all(ftsQuery, ...where.params, query.limit * 3) as (MemoryRow & { fts_rank: number })[];
+      .all(ftsQuery, ...where.params, query.limit * 3) as (MemoryRow & { row_id: number; fts_rank: number })[];
 
     // FTS5's `rank` is bm25(): NEGATIVE, and more negative means a better match.
     // Negating it makes the raw score increase with match quality; normalizeScores
@@ -154,6 +181,7 @@ export class SqliteRetrievalStore implements RetrievalStore {
     // (PHASE_2_FINDINGS.md 3.2).
     const selected: { record: MemoryRecord; raw: number }[] = [];
     for (const row of rows) {
+      if (eligible && !eligible.has(row.row_id)) continue;
       const record = rowToRecord(row);
       if (!this.matchesTags(record, query)) continue;
       selected.push({ record, raw: -row.fts_rank });

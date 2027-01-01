@@ -340,13 +340,13 @@ export function runDoctor(options: DoctorOptions = {}): DoctorReport {
 
   const globalSkills = inspectGlobalSkills(homeDir);
   const missingSkillHarnesses = globalSkills
-    .filter((s) => !s.visualizeInstalled || !s.mergeInstalled)
+    .filter((s) => !s.visualizeInstalled || !s.mergeInstalled || !s.reviewInstalled)
     .map((s) => s.harness);
   if (missingSkillHarnesses.length > 0) {
     allIssues.push({
       code: "missing_global_skills",
       severity: "warning",
-      message: `Global /brain-visualize or /brain-merge skills missing for: ${missingSkillHarnesses.join(", ")}`,
+      message: `Global /brain-visualize, /brain-merge or /brain-review skills missing for: ${missingSkillHarnesses.join(", ")}`,
     });
   }
 

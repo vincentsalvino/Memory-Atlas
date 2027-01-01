@@ -14,9 +14,11 @@ import {
   SqliteEventStore,
   SqliteMemoryPerformanceStore,
   SqliteHarnessStore,
+  SqliteCaptureStore,
 } from "@brain/storage";
-import { MemoryService } from "@brain/memory";
-import { RetrievalService } from "@brain/retrieval";
+import { FileAnchorChecker } from "@brain/codebase";
+import { CaptureService, MemoryService } from "@brain/memory";
+import { DEFAULT_NEAR_DUPLICATE_POLICY, isNearDuplicate, RetrievalService } from "@brain/retrieval";
 import { EventService, LearningSignalService } from "@brain/learning";
 import { Gateway } from "@brain/gateway";
 import { registerBrainTools } from "./server.js";
@@ -61,6 +63,10 @@ function setup(learningConfig?: LearningConfig, harnessId: string | null = null)
     new LearningSignalService(performanceStore, learningConfig ?? DEFAULT_LEARNING_CONFIG),
     harnessId,
     harnessStore,
+    new CaptureService(memoryRepository, new SqliteCaptureStore(db.raw, embeddings, db.vectorSearchAvailable), {
+      minSimilarity: DEFAULT_NEAR_DUPLICATE_POLICY.candidateFloor,
+      isDuplicate: isNearDuplicate,
+    }, new FileAnchorChecker()),
   );
   return { db, eventStore, performanceStore, gateway, harnessStore };
 }
@@ -230,7 +236,7 @@ test("outcome recording -> durable storage, correlated by taskId", async () => {
   const taskId = randomUUID();
 
   await client.callTool({ name: "brain_context", arguments: { task: "some task", scope: globalScope(), maxTokens: 200, taskId } });
-  await client.callTool({ name: "brain_record_outcome", arguments: { taskId, outcome: "success" } });
+  await client.callTool({ name: "brain_record_outcome", arguments: { taskId, outcome: "success", capture: { nothingDurable: "test outcome" } } });
   const events = await eventStore.getEventsForTask(taskId);
 
   assert.equal(events.retrieval.length, 1);
@@ -376,7 +382,7 @@ test("P2-005 ACCEPTANCE: brain_context -> contextId -> feedback + outcome -> dur
   // 3. And on the task outcome, naming the same delivery.
   await client.callTool({
     name: "brain_record_outcome",
-    arguments: { taskId, contextId: delivery.contextId, outcome: "success", signal: { testsPassed: true } },
+    arguments: { taskId, contextId: delivery.contextId, outcome: "success", signal: { testsPassed: true }, capture: { nothingDurable: "test outcome" } },
   });
 
   // --- the chain is now closed, end to end ---
@@ -604,7 +610,7 @@ test("P2-003: a pre-Phase-2B feedback payload (no contextId, no reason) is still
 
   const outcomeResult = (await client.callTool({
     name: "brain_record_outcome",
-    arguments: { taskId: "legacy-task", outcome: "success" },
+    arguments: { taskId: "legacy-task", outcome: "success", capture: { nothingDurable: "test outcome" } },
   })) as CallToolResult;
   assert.notEqual(outcomeResult.isError, true);
   assert.equal((await eventStore.getEventsForTask("legacy-task")).outcome[0]?.contextId, null);

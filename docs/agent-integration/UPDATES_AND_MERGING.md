@@ -51,7 +51,7 @@ brain-visualize --status
 `--doctor` audits Antigravity, Claude Code, and Codex configurations for split
 databases, legacy `server.js` entrypoints, missing `--harness-id` flags, Node
 runtime/ABI mismatches, and missing global skills. `--install-skills` installs
-`/brain-visualize` and `/brain-merge` into each harness's global directory, and
+`/brain-visualize`, `/brain-merge` and `/brain-review` into each harness's global directory, and
 `brain-visualize` (or `brain-mcp --visualize`) launches the packaged read-only
 web UI directly without requiring a separate built git clone.
 

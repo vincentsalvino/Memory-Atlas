@@ -7,7 +7,7 @@ import Database from "better-sqlite3";
 import { FakeEmbeddingProvider } from "@brain/test-fixtures";
 import { openDatabase } from "./db.js";
 import { SqliteMemoryRepository } from "./memory-repository.js";
-import { parseNativeFrontmatter, resolveClaudeProjectScope, syncNativeMemories } from "./native-sync.js";
+import { formatMirroredNativeContent, parseNativeFrontmatter, resolveClaudeProjectScope, syncNativeMemories } from "./native-sync.js";
 
 function encodeClaudePath(p: string): string {
   return p.replace(/[^a-zA-Z0-9]/g, "-");
@@ -33,6 +33,21 @@ test("parseNativeFrontmatter parses nested metadata and strips quotes cleanly", 
   assert.equal(parsed.meta["metadata.type"], "feedback");
   assert.equal(parsed.meta["metadata.originSessionId"], "sess-123");
   assert.equal(parsed.body, "Never add Co-Authored-By.");
+});
+
+test("mirrored content holds only the note, so searches cannot match import boilerplate", () => {
+  const content = formatMirroredNativeContent({
+    harness: "claude-code",
+    sourceRef: "native-mirror:claude-code:app/build_rule.md",
+    title: "build-rule",
+    description: "Always run build before test",
+    body: "Run npm run build first.\n",
+    type: "rule",
+    scope: { kind: "global", id: null },
+    tags: [],
+    sourcePath: "app/memory/build_rule.md",
+  });
+  assert.equal(content, "build-rule\nAlways run build before test\n\nRun npm run build first.");
 });
 
 test("resolveClaudeProjectScope preserves hyphenated project folders and maps container roots to global", () => {

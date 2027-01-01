@@ -1,4 +1,4 @@
-import { CompileContextInputSchema, type CompileContextInput, type CompiledContext, type ContextItem } from "@brain/contracts";
+import { CompileContextInputSchema, UNREVIEWED_TAG, type CompileContextInput, type CompiledContext, type ContextItem } from "@brain/contracts";
 
 /**
  * Candidate generation (P1-008) already answered "what's potentially relevant."
@@ -89,6 +89,7 @@ export function compileContext(rawInput: CompileContextInput): CompiledContext {
       rank: ranked.rank,
       // Always false here -- P1-010 never compresses. Reserved for P1-011.
       wasCompressed: false,
+      ...(ranked.record.tags.includes(UNREVIEWED_TAG) ? { unreviewed: true as const } : {}),
     };
 
     const redundantWith = redundantWithById.get(ranked.memoryId);

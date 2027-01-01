@@ -12,3 +12,5 @@ export * from "./context-source.js";
 export * from "./learning.js";
 
 export * from "./harness.js";
+export * from "./capture.js";
+export * from "./anchors.js";

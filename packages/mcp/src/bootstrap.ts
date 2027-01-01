@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { resolveRuntimeConfig } from "@brain/contracts";
+import type { DriftedMemory } from "./review.js";
 import { SqliteHarnessStore } from "@brain/storage";
 import { openDatabase } from "@brain/storage";
 import { SqliteMemoryRepository } from "@brain/storage";
@@ -11,12 +12,13 @@ import { LocalEmbeddingProvider } from "@brain/storage";
 import { SqliteCodeSearchStore } from "@brain/storage";
 import { SqliteCodeDependencyStore } from "@brain/storage";
 import { SqliteCodebaseRepository } from "@brain/storage";
-import { MemoryService } from "@brain/memory";
-import { RetrievalService, DEFAULT_NEAR_DUPLICATE_POLICY } from "@brain/retrieval";
+import { SqliteCaptureStore } from "@brain/storage";
+import { CaptureService, DriftService, MemoryService } from "@brain/memory";
+import { RetrievalService, DEFAULT_NEAR_DUPLICATE_POLICY, isNearDuplicate } from "@brain/retrieval";
 import { CodeRetrievalService } from "@brain/retrieval";
 import { EventService, LearningSignalService } from "@brain/learning";
 import { DEFAULT_LEARNING_CONFIG } from "@brain/contracts";
-import { DependencyGraphService } from "@brain/codebase";
+import { DependencyGraphService, FileAnchorChecker } from "@brain/codebase";
 import { Gateway } from "@brain/gateway";
 import {
   previewMemoryMerge,
@@ -83,6 +85,27 @@ export function watchNativeMemorySources(
     onSync,
     onError,
   );
+}
+
+export async function reviewMemories(
+  path: string,
+  decisions: { accept: string[]; reject: string[] } | null,
+  options: { cacheDir?: string; localFilesOnly?: boolean },
+) {
+  if (!existsSync(path)) throw new Error(`Database not found: ${path}`);
+  const db = openDatabase(path);
+  try {
+    const store = new SqliteCaptureStore(db.raw, new LocalEmbeddingProvider(options), db.vectorSearchAvailable);
+    return decisions ? { decisions: await store.decide(decisions) } : { list: await store.listForReview(), drifted: await driftedMemories(db.raw, store) };
+  } finally {
+    db.close();
+  }
+}
+
+async function driftedMemories(raw: ReturnType<typeof openDatabase>["raw"], store: SqliteCaptureStore): Promise<DriftedMemory[]> {
+  const memory = raw.prepare("SELECT content, scope_id AS project FROM memories WHERE id = ?");
+  const drifted = await new DriftService(store, new FileAnchorChecker()).find();
+  return [...drifted].map(([id, files]) => ({ id, files, ...(memory.get(id) as { content: string; project: string | null }) }));
 }
 
 export function upgradeMemoryDatabase(path: string) {
@@ -206,6 +229,9 @@ export function createBrain(dbPath: string, options: { localFilesOnly?: boolean;
   const codeDependencyStore = new SqliteCodeDependencyStore(db.raw);
   const performanceStore = new SqliteMemoryPerformanceStore(db.raw);
 
+  const captureStore = new SqliteCaptureStore(db.raw, embeddings, db.vectorSearchAvailable);
+  const anchorChecker = new FileAnchorChecker();
+
   const gateway = new Gateway(
     new MemoryService(memoryRepository),
     new RetrievalService(retrievalStore),
@@ -219,6 +245,11 @@ export function createBrain(dbPath: string, options: { localFilesOnly?: boolean;
     new LearningSignalService(performanceStore, { ...DEFAULT_LEARNING_CONFIG, enabled: config.learningEnabled }),
     harnessId,
     harnessStore,
+    new CaptureService(memoryRepository, captureStore, {
+      minSimilarity: DEFAULT_NEAR_DUPLICATE_POLICY.candidateFloor,
+      isDuplicate: isNearDuplicate,
+    }, anchorChecker),
+    new DriftService(captureStore, anchorChecker),
   );
 
   return { gateway, close: () => { clearInterval(timer); try { harnessStore.removeInstance(instanceId); } finally { db.close(); } } };

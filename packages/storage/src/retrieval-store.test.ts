@@ -25,6 +25,31 @@ test("relevance admits a paraphrase and abstains when only common words match", 
   }
 });
 
+test("a shared word is lexical evidence only when it is rare in the corpus", async () => {
+  const db = openDatabase(":memory:");
+  try {
+    const embeddings = new FakeEmbeddingProvider();
+    const repo = new SqliteMemoryRepository(db.raw, embeddings);
+    const store = new SqliteRetrievalStore(db.raw, embeddings, false, DEFAULT_MEMORY_RELEVANCE);
+    const add = (content: string) => repo.create({ type: "fact", content, scope: globalScope() });
+    const search = async (text: string) =>
+      (await store.lexicalSearch({ text, scope: globalScope() })).map(hit => hit.memoryId);
+
+    const common = [];
+    for (let i = 0; i < 3; i++) common.push((await add(`Imported memory about topic${i}`)).id);
+    assert.equal((await search("memory product strategy")).length, 3, "small corpora keep every match");
+
+    const rare = await add("Iced renderer clips shadows");
+    for (let i = 0; i < 36; i++) await add(`Filler note number${i}`);
+
+    assert.deepEqual(await search("memory product strategy"), []);
+    assert.deepEqual(await search("which iced version works"), [rare.id]);
+    assert.deepEqual(await search("memory topic1"), [common[1]], "common words still add to rare ones");
+  } finally {
+    db.close();
+  }
+});
+
 function setup() {
   const db = openDatabase(":memory:");
   const embeddings = new FakeEmbeddingProvider();

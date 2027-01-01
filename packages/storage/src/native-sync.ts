@@ -566,13 +566,10 @@ function discoverCustomSource(source: CustomNativeSource, warnings: string[]): {
   return { scanned: true, items };
 }
 
+// Provenance stays in sourceRef and tags; repeating it here would make every mirror match queries about the harness.
 export function formatMirroredNativeContent(candidate: NativeMemoryCandidate): string {
-  const headerLines = [
-    `[Native Memory (${candidate.harness}) — authoritative source: ${candidate.sourcePath}]`,
-  ];
-  if (candidate.title) headerLines.push(`Title: ${candidate.title}`);
-  if (candidate.description) headerLines.push(`Summary: ${candidate.description}`);
-  return `${headerLines.join("\n")}\n\n${candidate.body.trim()}`;
+  const header = [candidate.title, candidate.description].filter(Boolean).join("\n");
+  return [header, candidate.body.trim()].filter(Boolean).join("\n\n");
 }
 
 function mirrorTags(candidate: NativeMemoryCandidate): string[] {

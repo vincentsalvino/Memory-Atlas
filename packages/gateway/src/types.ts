@@ -1,4 +1,6 @@
 import type {
+  Capture,
+  CaptureResult,
   ScopeRef,
   TokenBudget,
   ContextPack,
@@ -45,6 +47,8 @@ export interface GetContextRequest {
   budget: TokenBudget;
   agentCapabilities?: string[];
   taskId?: string;
+  /** Checkout the caller works in; anchors are checked against it instead of the main checkout. */
+  repoRoot?: string;
 }
 
 export interface RecallRequest {
@@ -75,7 +79,8 @@ export interface UpdateRequest {
 }
 
 export type FeedbackRequest = Omit<FeedbackEvent, "id" | "timestamp">;
-export type RecordOutcomeRequest = Omit<OutcomeEvent, "id" | "timestamp">;
+export type RecordOutcomeRequest = Omit<OutcomeEvent, "id" | "timestamp"> & { capture?: Capture };
+export type RecordOutcomeResult = OutcomeEvent & { capture?: CaptureResult[] };
 
 export interface StatusResult {
   ok: true;

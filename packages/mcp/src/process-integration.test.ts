@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { promisify } from "node:util";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -8,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { globalScope } from "@brain/contracts";
+import { globalScope, projectScope } from "@brain/contracts";
 import { openDatabase } from "@brain/storage";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -69,6 +71,47 @@ test("cross-client: a memory written by one process is retrievable by a second, 
   }
 });
 
+test("capture review: a captured memory is delivered unreviewed, updated through the CLI, then delivered clean", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "brain-review-"));
+  const dbPath = join(dir, "test.db");
+  const cli = join(__dirname, "..", "dist", "cli.js");
+  const review = async (...args: string[]) => (await promisify(execFile)(process.execPath, [cli, "--review", dbPath, ...args])).stdout;
+  const scope = projectScope("app");
+  try {
+    await assert.rejects(review(), /Database not found/);
+    const { client, close } = await connectViaProcess(dbPath);
+    try {
+      const call = async (name: string, args: Record<string, unknown>) =>
+        parsed((await client.callTool({ name, arguments: args })) as CallToolResult);
+      const capture = async (proposal: Record<string, unknown>) =>
+        (await call("brain_record_outcome", { taskId: "t", outcome: "success", capture: { scope, proposals: [{ reason: "why", ...proposal }] } })).capture[0];
+      const deliver = async () =>
+        (await call("brain_context", { task: "database access in route handlers", scope, maxTokens: 500 })).items;
+
+      const saved = await capture({ action: "new", type: "rule", content: "Route handlers must use the repository for database access." });
+      assert.equal(saved.status, "saved");
+      assert.equal((await deliver())[0].unreviewed, true);
+
+      const content = "Route handlers must use the repository for database access, including reads.";
+      const pending = await capture({ action: "update", memoryId: saved.memoryId, content });
+      assert.equal(pending.status, "pending");
+      const listed = await review();
+      assert.ok(listed.includes(pending.proposalId) && listed.includes(saved.memoryId) && listed.includes(content));
+
+      const decided = JSON.parse(await review("--json", `--accept=${pending.proposalId}`)).decisions[0];
+      assert.equal(decided.status, "accepted");
+      const items = await deliver();
+      assert.deepEqual(items.map((i: any) => [i.memoryId, i.content, i.unreviewed]), [[decided.memoryId, content, undefined]]);
+      assert.match(await review(), /Nothing to review/);
+      await assert.rejects(review(`--accept=${pending.proposalId}`), /NOT_FOUND|Command failed/);
+    } finally {
+      await close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("concurrency: two independent processes writing to the same DB file concurrently never corrupt it", async () => {
   const dir = await mkdtemp(join(tmpdir(), "brain-concurrency-"));
   const dbPath = join(dir, "test.db");
@@ -120,7 +163,7 @@ test("concurrency: two independent processes writing to the same DB file concurr
         }) as Promise<CallToolResult>,
         clientB.client.callTool({
           name: "brain_record_outcome",
-          arguments: { taskId: randomUUID(), outcome: "success" },
+          arguments: { taskId: randomUUID(), outcome: "success", capture: { nothingDurable: "test outcome" } },
         }) as Promise<CallToolResult>,
       ];
 
